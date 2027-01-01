@@ -801,8 +801,8 @@
       extra: PRESETS.milk_sample.extra,
       timestamp: formatNowTimestamp(),
       payloadEdited: false,
-      lanIp: '192.168.1.50',
-      lanPort: 9100,
+      lanIp: '172.20.5.74',
+      lanPort: 5130,
       cupsQueue: 'Honeywell_PD45',
       scorecard: {},
       notes: '',
@@ -924,11 +924,13 @@
       lanPort: $('lan-port'),
       cupsQueue: $('cups-queue'),
       cliNc: $('cli-nc'),
+      cliPs: $('cli-ps'),
       cliCups: $('cli-cups'),
 
       bridgeUrl: $('bridge-url'),
       bridgeContentType: $('bridge-content-type'),
       btnBridgePost: $('btn-bridge-post'),
+      btnBridgeQuery: $('btn-bridge-query'),
       bridgeResultCallout: $('bridge-result-callout'),
 
       scorecardList: $('scorecard-list'),
@@ -1114,10 +1116,13 @@
     function updateCliHelpers() {
       const meta = LANG_META[state.lang];
       const filename = `pd45-test.${meta.ext}`;
-      const ip = (el.lanIp.value || '192.168.1.50').trim();
-      const port = Number(el.lanPort.value) || 9100;
+      const ip = (el.lanIp.value || '172.20.5.74').trim();
+      const port = Number(el.lanPort.value) || 5130;
       const queue = (el.cupsQueue.value || 'Honeywell_PD45').trim();
-      el.cliNc.textContent = `nc ${ip} ${port} < ${filename}`;
+      el.cliNc.textContent = `nc -w 3 ${ip} ${port} < ${filename}`;
+      if (el.cliPs) {
+        el.cliPs.textContent = `powershell -c "$c=[Net.Sockets.TcpClient]::new('${ip}',${port});$s=$c.GetStream();$b=[IO.File]::ReadAllBytes('${filename}');$s.Write($b,0,$b.Length);$s.Close();$c.Close()"`;
+      }
       el.cliCups.textContent = `lp -d ${queue} -o raw ${filename}`;
     }
 
@@ -1659,9 +1664,11 @@
     }
 
     /* ---- Transport 4: HTTP Local Bridge / Endpoint Tester ---- */
-    async function testHttpBridgePost() {
+    async function testHttpBridgePost(statusQueryOnly) {
       const urlStr = (el.bridgeUrl.value || '').trim();
       const contentType = el.bridgeContentType.value || 'text/plain';
+      const targetHost = (el.lanIp.value || '172.20.5.74').trim();
+      const targetPort = String(Number(el.lanPort.value) || 5130);
       if (!urlStr) return;
 
       let parsedUrl;
@@ -1669,43 +1676,67 @@
         parsedUrl = new URL(urlStr);
       } catch (_) {
         el.bridgeResultCallout.className = 'callout callout-err mt-sm';
-        el.bridgeResultCallout.innerHTML = '<strong>Invalid URL</strong><div>Enter a full URL such as <code>http://127.0.0.1:8080/print</code>.</div>';
+        el.bridgeResultCallout.innerHTML = '<strong>Invalid URL</strong><div>Enter a full URL such as <code>http://127.0.0.1:8787/print</code>.</div>';
         return;
       }
 
-      const { bytes } = getPayloadWireBytes(el.rawPayloadEditor.value, state.lang);
+      const meta = LANG_META[state.lang];
+      const bytes = statusQueryOnly
+        ? stringToBytes(meta.statusWire)
+        : getPayloadWireBytes(el.rawPayloadEditor.value, state.lang).bytes;
       const isPageHttps = window.location.protocol === 'https:';
       const isTargetHttp = parsedUrl.protocol === 'http:';
       const isLoopback = ['localhost', '127.0.0.1', '[::1]'].includes(parsedUrl.hostname);
-      const isRaw9100 = parsedUrl.port === '9100';
+      const isRawSocketPort = parsedUrl.port === '9100' || parsedUrl.port === '5130';
 
-      log('TX', `HTTP Bridge POST → ${urlStr} (${bytes.length} bytes, ${contentType})`);
+      log(
+        'TX',
+        `HTTP Bridge POST → ${urlStr} (target tcp://${targetHost}:${targetPort}, ${bytes.length} B${statusQueryOnly ? `, status ${meta.statusDisplay}` : ''})`
+      );
       el.btnBridgePost.disabled = true;
+      if (el.btnBridgeQuery) el.btnBridgeQuery.disabled = true;
       const t0 = performance.now();
 
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 8000);
 
       try {
+        const headers = {
+          'Content-Type': contentType,
+          'X-Printer-Host': targetHost,
+          'X-Printer-Port': targetPort
+        };
+        if (statusQueryOnly) headers['X-Expect-Reply'] = '1';
+
         const res = await fetch(urlStr, {
           method: 'POST',
-          headers: { 'Content-Type': contentType },
+          headers,
           body: bytes,
           signal: controller.signal
         });
         clearTimeout(timer);
         const dt = Math.round(performance.now() - t0);
         const bodyText = await res.text().catch(() => '');
-        const preview = bodyText ? ` — Response: "${bodyText.slice(0, 120)}"` : '';
+        let parsedJson = null;
+        try {
+          parsedJson = JSON.parse(bodyText);
+        } catch (_) {}
 
         if (res.ok) {
+          const replyText = parsedJson && parsedJson.reply ? wireStringToDisplay(parsedJson.reply).trim() : '';
+          const targetLabel = parsedJson && parsedJson.target ? parsedJson.target : `${targetHost}:${targetPort}`;
+          const preview = replyText
+            ? ` · Printer reply: "${replyText.slice(0, 140)}"`
+            : (bodyText && !parsedJson ? ` — Response: "${bodyText.slice(0, 120)}"` : '');
           el.bridgeResultCallout.className = 'callout callout-ok mt-sm';
-          el.bridgeResultCallout.innerHTML = `<strong>HTTP ${res.status} ${escapeXml(res.statusText)} (${dt} ms)</strong><div>Bridge accepted ${bytes.length} raw bytes${escapeXml(preview)}.</div>`;
-          log('OK', `HTTP Bridge ${res.status} OK in ${dt} ms${preview}`);
+          el.bridgeResultCallout.innerHTML = `<strong>HTTP ${res.status} OK (${dt} ms) → ${escapeXml(targetLabel)}</strong><div>Sent ${bytes.length} raw bytes${escapeXml(preview)}.</div>`;
+          log('OK', `Bridge → ${targetLabel} (${dt} ms): sent ${bytes.length} B${preview}`);
+          if (replyText) log('RX', `Printer reply (${targetLabel}): ${replyText}`);
         } else {
+          const errDetail = parsedJson && parsedJson.error ? parsedJson.error : bodyText.slice(0, 160);
           el.bridgeResultCallout.className = 'callout callout-warn mt-sm';
-          el.bridgeResultCallout.innerHTML = `<strong>HTTP ${res.status} ${escapeXml(res.statusText)} (${dt} ms)</strong><div>Endpoint responded with an error${escapeXml(preview)}.</div>`;
-          log('WARN', `HTTP Bridge returned ${res.status} in ${dt} ms${preview}`);
+          el.bridgeResultCallout.innerHTML = `<strong>HTTP ${res.status} ${escapeXml(res.statusText)} (${dt} ms)</strong><div>${escapeXml(errDetail || 'Endpoint responded with an error.')}</div>`;
+          log('WARN', `HTTP Bridge returned ${res.status} in ${dt} ms: ${errDetail}`);
         }
       } catch (err) {
         clearTimeout(timer);
@@ -1714,13 +1745,13 @@
 
         const reasons = [];
         if (isPageHttps && isTargetHttp && !isLoopback) {
-          reasons.push('<strong>HTTPS Mixed Content Block:</strong> This page is loaded over <code>https://</code>, so browsers block plain <code>http://</code> requests to LAN IPs like <code>' + escapeXml(parsedUrl.hostname) + '</code>.');
+          reasons.push('<strong>HTTPS Mixed Content Block:</strong> This page is loaded over <code>https://</code>, so browsers block direct <code>http://</code> requests to LAN IPs like <code>' + escapeXml(parsedUrl.hostname) + '</code>. Point the URL at <code>http://127.0.0.1:8787/print</code> and run <code>node pd45-bridge.js</code> locally.');
         }
         if (isPageHttps && isTargetHttp && isLoopback) {
-          reasons.push('<strong>CORS / Private Network Access (PNA):</strong> A local bridge on <code>127.0.0.1</code> must reply to <code>OPTIONS</code>/<code>POST</code> with <code>Access-Control-Allow-Origin: *</code> and <code>Access-Control-Allow-Private-Network: true</code> (and be running).');
+          reasons.push('<strong>Local bridge not running yet:</strong> Download <code>pd45-bridge.js</code> below and start it with <code>node pd45-bridge.js</code> on this workstation — it listens on <code>http://127.0.0.1:8787/print</code> with CORS + Private Network Access enabled and forwards raw TCP straight to <code>' + escapeXml(targetHost) + ':' + escapeXml(targetPort) + '</code>.');
         }
-        if (isRaw9100) {
-          reasons.push('<strong>Raw TCP Port 9100 is not HTTP:</strong> A PD45 listening on port 9100 expects raw bytes without HTTP headers and returns no HTTP response. Use a tiny local HTTP→TCP9100 bridge or run the <code>nc</code> command above.');
+        if (isRawSocketPort && !isLoopback) {
+          reasons.push('<strong>Raw TCP Port ' + escapeXml(parsedUrl.port) + ' is not HTTP:</strong> An RS-232-to-Ethernet gateway or PD45 raw socket expects raw bytes without HTTP headers. Use <code>pd45-bridge.js</code> or run the <code>nc</code> / PowerShell command above.');
         }
         if (reasons.length === 0) {
           reasons.push('Endpoint unreachable, refused connection, or blocked by missing CORS headers.');
@@ -1731,6 +1762,7 @@
         log('ERR', `HTTP Bridge POST failed (${dt} ms): ${errMsg}`);
       } finally {
         el.btnBridgePost.disabled = false;
+        if (el.btnBridgeQuery) el.btnBridgeQuery.disabled = false;
       }
     }
 
@@ -2019,8 +2051,11 @@
       });
     });
 
-    // HTTP Bridge POST
-    el.btnBridgePost.addEventListener('click', testHttpBridgePost);
+    // HTTP Bridge POST + Status Query
+    el.btnBridgePost.addEventListener('click', () => testHttpBridgePost(false));
+    if (el.btnBridgeQuery) {
+      el.btnBridgeQuery.addEventListener('click', () => testHttpBridgePost(true));
+    }
 
     // Scorecard click delegation
     el.scorecardList.addEventListener('click', (evt) => {
