@@ -1466,8 +1466,8 @@
       el.serialStatusBadge.className = `badge badge-${variant}`;
     }
 
-    function showSerialError(title, msg) {
-      el.serialErrorCallout.innerHTML = `<strong>${escapeXml(title)}</strong><div>${escapeXml(msg)}</div>`;
+    function showSerialError(title, htmlBody) {
+      el.serialErrorCallout.innerHTML = `<strong>${escapeXml(title)}</strong><div>${htmlBody}</div>`;
       el.serialErrorCallout.classList.remove('hidden');
     }
 
@@ -1515,27 +1515,60 @@
         return;
       }
 
+      let selectedInfo = {};
       try {
         const baudRate = Number(el.serialBaud.value) || 9600;
         log('INFO', `Opening Web Serial port picker (${baudRate} baud, 8N1)...`);
         const port = await navigator.serial.requestPort();
-        await port.open({
-          baudRate,
-          dataBits: 8,
-          stopBits: 1,
-          parity: 'none',
-          flowControl: 'none'
-        });
+
+        // Log hardware VID/PID before open() so failed opens still reveal which port was picked
+        selectedInfo = typeof port.getInfo === 'function' ? (port.getInfo() || {}) : {};
+        const vid = selectedInfo.usbVendorId !== undefined ? formatHex16(selectedInfo.usbVendorId) : 'None (Bluetooth / Native OS port)';
+        const pid = selectedInfo.usbProductId !== undefined ? formatHex16(selectedInfo.usbProductId) : '—';
+        log('INFO', `Selected serial port: VID=${vid}, PID=${pid}`);
+
+        // Close any previously connected port cleanly
+        if (state.serial.port && state.serial.port !== port) {
+          await disconnectWebSerial();
+        }
+
+        // Open port (skip if this exact port handle is already open)
+        if (!port.readable && !port.writable) {
+          try {
+            await port.open({
+              baudRate,
+              dataBits: 8,
+              stopBits: 1,
+              parity: 'none',
+              flowControl: 'none'
+            });
+          } catch (openErr) {
+            // Some Virtual COM / Bluetooth drivers reject explicit framing/flowControl fields; retry minimal
+            if (openErr && (openErr.name === 'TypeError' || openErr.name === 'NotSupportedError')) {
+              log('WARN', `Retrying port.open() with minimal { baudRate: ${baudRate} }...`);
+              await port.open({ baudRate });
+            } else {
+              throw openErr;
+            }
+          }
+        }
+
+        // Gently assert DTR/RTS (required by many RS-232 / USB-VCOM thermal printers)
+        if (typeof port.setSignals === 'function') {
+          try {
+            await port.setSignals({ dataTerminalReady: true, requestToSend: true });
+          } catch (_) {
+            // Not all adapters support hardware control signals
+          }
+        }
 
         state.serial.port = port;
-        const info = typeof port.getInfo === 'function' ? port.getInfo() : {};
-        const vid = info.usbVendorId !== undefined ? formatHex16(info.usbVendorId) : 'RS-232 / Native';
-        const pid = info.usbProductId !== undefined ? formatHex16(info.usbProductId) : '—';
-        state.serial.summary = { baudRate, vid, pid };
+        const vidShort = selectedInfo.usbVendorId !== undefined ? formatHex16(selectedInfo.usbVendorId) : 'RS-232 / Native';
+        state.serial.summary = { baudRate, vid: vidShort, pid };
 
         el.serialDeviceKv.innerHTML = [
           ['Port Config', `${baudRate} baud · 8N1`],
-          ['USB VID / PID', `${vid} / ${pid}`]
+          ['USB VID / PID', `${vidShort} / ${pid}`]
         ].map(([k, v]) => `
           <div class="kv-item">
             <span class="kv-k">${escapeXml(k)}</span>
@@ -1550,14 +1583,33 @@
         el.btnSerialQuery.disabled = false;
         el.serialBaud.disabled = true;
 
-        log('OK', `Web Serial port opened (${baudRate} 8N1, VID=${vid}, PID=${pid}). Listening for printer RX...`);
+        log('OK', `Web Serial port opened (${baudRate} 8N1, VID=${vidShort}, PID=${pid}). Listening for printer RX...`);
         startSerialReadLoop();
       } catch (err) {
-        if (err && err.name === 'NotFoundError') {
+        const name = err && err.name ? err.name : 'Error';
+        const msg = err && err.message ? err.message : String(err);
+        if (name === 'NotFoundError') {
           log('INFO', 'Web Serial picker cancelled.');
         } else {
-          log('ERR', `Web Serial connect error: ${err.name || 'Error'}: ${err.message || err}`);
-          showSerialError(`Web Serial Error (${err.name || 'Error'})`, err.message || String(err));
+          log('ERR', `Web Serial connect error: ${name}: ${msg}`);
+          const isNativeOrBt = selectedInfo.usbVendorId === undefined;
+          let hint = `<p>${escapeXml(msg)}</p>`;
+          if (name === 'NetworkError' || /failed to open/i.test(msg)) {
+            hint += isNativeOrBt
+              ? `<p style="margin-top:6px;"><strong>No USB VID/PID detected on the chosen port.</strong> On macOS/Windows, standard USB-connected Honeywell PD45 printers enumerate as a <em>USB Printer</em>, not a serial port—so Chrome may only list Bluetooth or internal ports (like <code>Bluetooth-Incoming-Port</code>) which fail to open.</p>
+                 <ul style="margin:6px 0 0 18px;">
+                   <li>For standard USB cable: try <strong>OS Driver Print</strong> (left) or <strong>Direct Raw WebUSB</strong> (above).</li>
+                   <li>For Web Serial: use an RS-232 USB-to-Serial cable, or switch the PD45 to <em>USB Virtual COM</em> in printer settings.</li>
+                 </ul>`
+              : `<p style="margin-top:6px;"><strong>Port is busy or locked by the OS</strong> (USB VID ${escapeXml(formatHex16(selectedInfo.usbVendorId))}).</p>
+                 <ul style="margin:6px 0 0 18px;">
+                   <li>Close any other app/tab using this COM/TTY port (Honeywell PrintSet, InterDriver, Windows Print Spooler, PuTTY, or another browser tab).</li>
+                   <li>Try unplugging &amp; re-plugging the USB cable, or test <strong>OS Driver Print</strong> instead.</li>
+                 </ul>`;
+          } else if (name === 'InvalidStateError') {
+            hint += `<p style="margin-top:6px;">This port is already open in another tab or session. Close the other tab or disconnect first, then retry.</p>`;
+          }
+          showSerialError(`Web Serial Error (${name})`, hint);
         }
       }
     }
