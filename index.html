@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Honeywell PD45 — Web Printing Test Suite</title>
+  <meta name="description" content="Standalone zero-dependency web printing diagnostic suite for Honeywell PD45 / PD45S thermal label printers (OS Driver Print, WebUSB, Web Serial, ZSim2/ZPL-II, Direct Protocol, IPL, DPL, LAN 9100 &amp; HTTP Bridge)." />
+  <link rel="stylesheet" href="styles.css" />
+  <style id="dynamic-page-style">@page { size: 100mm 50mm; margin: 0; }</style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="app-header">
+      <div class="header-main">
+        <div class="brand-row">
+          <div class="brand-icon" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="6 9 6 2 18 2 18 9"></polyline>
+              <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+              <rect x="6" y="14" width="12" height="8" rx="1"></rect>
+            </svg>
+          </div>
+          <div>
+            <h1>Honeywell PD45 Web Printing Test Suite</h1>
+            <p class="subtitle">Industrial thermal label diagnostics · ZSim2 (ZPL-II) · Direct Protocol · IPL · DPL</p>
+          </div>
+        </div>
+        <div class="header-meta">
+          <span class="meta-pill mono" id="env-origin-badge">—</span>
+          <span class="meta-pill mono" id="env-dpi-badge">203 dpi · 800×400 dots</span>
+        </div>
+      </div>
+
+      <!-- Auto-Run Capability Diagnostics Strip -->
+      <section class="diag-strip" aria-label="Browser and Transport Capabilities">
+        <div class="diag-strip-header">
+          <span class="section-eyebrow">Browser &amp; Transport Capability Diagnostics</span>
+          <button type="button" class="btn-link" id="btn-rerun-diag">Re-check</button>
+        </div>
+        <div class="diag-grid" id="diag-grid">
+          <!-- Populated dynamically by app.js -->
+        </div>
+      </section>
+    </header>
+
+    <main class="main-grid">
+      <!-- LEFT COLUMN: Label Config, Hardware Settings & Live Preview -->
+      <div class="col-left">
+        <!-- Live Thermal Label Preview Card -->
+        <section class="card preview-card">
+          <div class="card-header">
+            <div>
+              <h2>Live Scannable Label Preview</h2>
+              <p class="card-desc">1:1 aspect ratio · Genuine Code 128B SVG (ISO/IEC 15417)</p>
+            </div>
+            <span class="badge badge-neutral mono" id="preview-spec-badge">100 × 50 mm · 800 × 400 dots</span>
+          </div>
+
+          <div class="preview-stage">
+            <div class="label-stage-frame">
+              <div class="thermal-label" id="live-label-preview" role="img" aria-label="Thermal label live preview">
+                <!-- Rendered by app.js -->
+              </div>
+            </div>
+          </div>
+
+          <div class="preview-footer">
+            <div class="preview-meta mono" id="barcode-meta-info">Code 128B · Checksum — · Quiet Zone 10X</div>
+            <div class="btn-group">
+              <button type="button" class="btn btn-primary" id="btn-driver-print">
+                Print via OS Driver
+              </button>
+              <button type="button" class="btn btn-secondary" id="btn-calibration-print">
+                Print Calibration Label
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Presets & Hardware Settings Card -->
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2>Label Presets &amp; PD45 Hardware</h2>
+              <p class="card-desc">All raw printer coordinates scale automatically with DPI &amp; media dimensions</p>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label">Test Preset</label>
+            <div class="preset-grid" role="group" aria-label="Label presets">
+              <button type="button" class="preset-btn active" data-preset="milk_sample">
+                <span class="preset-title">Milk Sample Label</span>
+                <span class="preset-sub">MilkFlow · 100×50 mm · SMP-0042</span>
+              </button>
+              <button type="button" class="preset-btn" data-preset="tanker_intake">
+                <span class="preset-title">Tanker Intake Ticket</span>
+                <span class="preset-sub">100×75 mm · Weights &amp; Haulier</span>
+              </button>
+              <button type="button" class="preset-btn" data-preset="calibration">
+                <span class="preset-title">Printhead &amp; Calibration</span>
+                <span class="preset-sub">Border, 10mm ticks, darkness bar</span>
+              </button>
+              <button type="button" class="preset-btn" data-preset="small_vial">
+                <span class="preset-title">Small Sample Vial</span>
+                <span class="preset-sub">50×25 mm · Compact barcode</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="divider"></div>
+
+          <!-- Hardware Parameters -->
+          <div class="hw-grid">
+            <div class="field-group">
+              <label class="field-label">Printhead Resolution</label>
+              <div class="segmented" role="group" aria-label="Printhead DPI">
+                <button type="button" class="seg-btn active" data-dpi="203">203 dpi <span class="seg-sub">8 d/mm</span></button>
+                <button type="button" class="seg-btn" data-dpi="300">300 dpi <span class="seg-sub">12 d/mm</span></button>
+              </div>
+            </div>
+
+            <div class="field-group">
+              <label class="field-label">Media Size Presets (mm)</label>
+              <div class="chip-row" role="group" aria-label="Dimension presets">
+                <button type="button" class="chip active" data-size="100x50">100×50</button>
+                <button type="button" class="chip" data-size="100x75">100×75</button>
+                <button type="button" class="chip" data-size="100x150">100×150</button>
+                <button type="button" class="chip" data-size="50x25">50×25</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="inputs-row-5">
+            <div class="field-group">
+              <label class="field-label" for="input-width">Width (mm)</label>
+              <input type="number" id="input-width" class="input mono" min="20" max="120" step="1" value="100" />
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="input-height">Height (mm)</label>
+              <input type="number" id="input-height" class="input mono" min="15" max="300" step="1" value="50" />
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="input-copies">Copies</label>
+              <input type="number" id="input-copies" class="input mono" min="1" max="20" step="1" value="1" />
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="input-darkness">Darkness (0–30)</label>
+              <input type="number" id="input-darkness" class="input mono" min="0" max="30" step="1" value="15" />
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="input-speed">Speed (IPS)</label>
+              <input type="number" id="input-speed" class="input mono" min="2" max="10" step="1" value="4" />
+            </div>
+          </div>
+
+          <div class="divider"></div>
+
+          <!-- Label Data Fields -->
+          <div class="field-group">
+            <div class="label-row-between">
+              <span class="field-label">Label Data Fields</span>
+              <button type="button" class="btn-link" id="btn-refresh-time">Refresh Timestamp</button>
+            </div>
+            <div class="inputs-row-2">
+              <div class="field-group">
+                <label class="field-label-sm" for="field-barcode">Barcode Value (Code 128B)</label>
+                <input type="text" id="field-barcode" class="input mono" value="SMP-0042" maxlength="32" />
+              </div>
+              <div class="field-group">
+                <label class="field-label-sm" for="field-title">Header Title</label>
+                <input type="text" id="field-title" class="input" value="MILK SAMPLE" maxlength="36" />
+              </div>
+              <div class="field-group">
+                <label class="field-label-sm" for="field-ticket">Ticket ID</label>
+                <input type="text" id="field-ticket" class="input mono" value="MLK-0008" maxlength="24" />
+              </div>
+              <div class="field-group">
+                <label class="field-label-sm" for="field-tanker">Tanker / Vehicle</label>
+                <input type="text" id="field-tanker" class="input mono" value="WX21 MLK" maxlength="24" />
+              </div>
+              <div class="field-group">
+                <label class="field-label-sm" for="field-milktype">Milk Type</label>
+                <input type="text" id="field-milktype" class="input mono" value="FA" maxlength="16" />
+              </div>
+              <div class="field-group">
+                <label class="field-label-sm" for="field-route">Route</label>
+                <input type="text" id="field-route" class="input mono" value="R14" maxlength="16" />
+              </div>
+              <div class="field-group">
+                <label class="field-label-sm" for="field-haulier">Haulier / Lab</label>
+                <input type="text" id="field-haulier" class="input" value="MilkFlow QA Intake" maxlength="40" />
+              </div>
+              <div class="field-group">
+                <label class="field-label-sm" for="field-timestamp">Timestamp</label>
+                <input type="text" id="field-timestamp" class="input mono" value="" maxlength="32" />
+              </div>
+            </div>
+            <div class="field-group mt-sm">
+              <label class="field-label-sm" for="field-extra">Weights / First Pickup / Notes</label>
+              <input type="text" id="field-extra" class="input mono" value="First Pickup 04:35 · Temp 3.8C" maxlength="64" />
+            </div>
+          </div>
+        </section>
+
+        <!-- Transport 1 Info Card (OS Driver Print) -->
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2>1. Standard Browser / OS Driver Print</h2>
+              <p class="card-desc">Uses <code>window.print()</code> with dynamic <code>@page</code> size &amp; print-only layout</p>
+            </div>
+            <span class="badge badge-blue">Universal</span>
+          </div>
+          <p class="body-text">
+            Works on macOS (CUPS / Honeywell PPD), Windows (InterDriver), ChromeOS, and iPadOS/iOS (AirPrint bridge).
+            In the print dialog, set <strong>Paper Size</strong> to match <span class="mono" id="driver-size-hint">100 × 50 mm</span>,
+            <strong>Scale: 100%</strong>, and <strong>Headers &amp; Footers: Off</strong>.
+          </p>
+          <div class="btn-group mt-md">
+            <button type="button" class="btn btn-primary" id="btn-driver-print-2">Print via OS Driver</button>
+            <button type="button" class="btn btn-secondary" id="btn-calibration-print-2">Print Calibration Label</button>
+          </div>
+        </section>
+      </div>
+
+      <!-- RIGHT COLUMN: Hardware Transports, Raw Commands, Bridge & Scorecard -->
+      <div class="col-right">
+        <!-- Transport 2: Direct Raw WebUSB -->
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2>2. Direct Raw WebUSB</h2>
+              <p class="card-desc">Send raw ZSim2 / DP / IPL / DPL directly over USB Bulk OUT endpoint</p>
+            </div>
+            <span class="badge badge-neutral" id="usb-status-badge">Disconnected</span>
+          </div>
+
+          <div class="btn-group">
+            <button type="button" class="btn btn-primary" id="btn-usb-connect-filtered">
+              Connect Honeywell PD45 (Filtered)
+            </button>
+            <button type="button" class="btn btn-secondary" id="btn-usb-connect-any">
+              Connect Any USB Device
+            </button>
+            <button type="button" class="btn btn-danger-ghost" id="btn-usb-disconnect" disabled>
+              Disconnect
+            </button>
+          </div>
+          <p class="hint-text mt-xs">
+            Filtered VIDs: <span class="mono">0x0536</span> (Honeywell), <span class="mono">0x067E</span> (Intermec), <span class="mono">0x0C2E</span> (Honeywell S&amp;M)
+          </p>
+
+          <!-- Connected USB Device Details -->
+          <div class="device-box hidden" id="usb-device-panel">
+            <div class="device-kv-grid" id="usb-device-kv"></div>
+            <div class="interface-row mt-sm">
+              <label class="field-label-sm" for="usb-interface-select">Active Interface / Endpoints</label>
+              <select id="usb-interface-select" class="input mono"></select>
+            </div>
+          </div>
+
+          <!-- Actionable USB Claim Error Callout -->
+          <div class="callout callout-warn hidden" id="usb-error-callout" role="alert"></div>
+
+          <div class="btn-group mt-md">
+            <button type="button" class="btn btn-success" id="btn-usb-send" disabled>
+              Send Current Label (Raw)
+            </button>
+            <button type="button" class="btn btn-secondary" id="btn-usb-query" disabled>
+              Query Printer Status
+            </button>
+          </div>
+        </section>
+
+        <!-- Transport 3: Direct Raw Web Serial -->
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2>3. Direct Raw Web Serial</h2>
+              <p class="card-desc">USB Virtual COM (CDC) or RS-232 serial port · 8N1 with live RX reader</p>
+            </div>
+            <span class="badge badge-neutral" id="serial-status-badge">Disconnected</span>
+          </div>
+
+          <div class="serial-controls">
+            <div class="field-group serial-baud-group">
+              <label class="field-label-sm" for="serial-baud">Baud Rate (8N1)</label>
+              <select id="serial-baud" class="input mono">
+                <option value="9600" selected>9600</option>
+                <option value="19200">19200</option>
+                <option value="38400">38400</option>
+                <option value="57600">57600</option>
+                <option value="115200">115200</option>
+              </select>
+            </div>
+            <div class="btn-group">
+              <button type="button" class="btn btn-primary" id="btn-serial-connect">Connect Serial</button>
+              <button type="button" class="btn btn-danger-ghost" id="btn-serial-disconnect" disabled>Disconnect</button>
+            </div>
+          </div>
+
+          <div class="device-box hidden" id="serial-device-panel">
+            <div class="device-kv-grid" id="serial-device-kv"></div>
+          </div>
+
+          <div class="callout callout-warn hidden" id="serial-error-callout" role="alert"></div>
+
+          <div class="btn-group mt-md">
+            <button type="button" class="btn btn-success" id="btn-serial-send" disabled>
+              Send Current Label
+            </button>
+            <button type="button" class="btn btn-secondary" id="btn-serial-query" disabled>
+              Send Status Query
+            </button>
+          </div>
+        </section>
+
+        <!-- Transport 4: Raw Command Generator, LAN 9100 & HTTP Bridge -->
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2>4. Raw Commands, LAN 9100 &amp; HTTP Bridge</h2>
+              <p class="card-desc">Inspect, edit, copy, download, or POST payloads in all 4 PD45 languages</p>
+            </div>
+            <span class="badge badge-neutral mono" id="payload-bytes-badge">0 bytes</span>
+          </div>
+
+          <!-- Language Switcher Tabs -->
+          <div class="segmented segmented-4" role="tablist" aria-label="Printer Command Language">
+            <button type="button" class="seg-btn active" role="tab" aria-selected="true" data-lang="zpl">ZSim2 (ZPL-II)</button>
+            <button type="button" class="seg-btn" role="tab" aria-selected="false" data-lang="dp">Direct Protocol</button>
+            <button type="button" class="seg-btn" role="tab" aria-selected="false" data-lang="ipl">IPL</button>
+            <button type="button" class="seg-btn" role="tab" aria-selected="false" data-lang="dpl">DPL</button>
+          </div>
+
+          <div class="code-toolbar mt-sm">
+            <span class="hint-text" id="lang-status-hint">Status query: <code class="mono">~HS</code></span>
+            <div class="code-toolbar-right">
+              <span class="badge badge-amber hidden" id="payload-edited-badge">Edited</span>
+              <button type="button" class="btn-link" id="btn-reset-payload">Reset to Generated</button>
+            </div>
+          </div>
+
+          <textarea id="raw-payload-editor" class="code-editor mono" rows="11" spellcheck="false" aria-label="Raw printer command payload"></textarea>
+
+          <div class="btn-group mt-sm">
+            <button type="button" class="btn btn-secondary" id="btn-copy-raw">Copy Raw</button>
+            <button type="button" class="btn btn-secondary" id="btn-download-raw">Download .zpl</button>
+          </div>
+
+          <div class="divider"></div>
+
+          <!-- LAN 9100 / CUPS Terminal Helpers -->
+          <div class="field-group">
+            <span class="field-label">LAN Port 9100 &amp; CUPS Raw Terminal Helpers</span>
+            <div class="inputs-row-3 mt-xs">
+              <div class="field-group">
+                <label class="field-label-sm" for="lan-ip">Printer IP</label>
+                <input type="text" id="lan-ip" class="input mono" value="192.168.1.50" />
+              </div>
+              <div class="field-group">
+                <label class="field-label-sm" for="lan-port">TCP Port</label>
+                <input type="number" id="lan-port" class="input mono" value="9100" min="1" max="65535" />
+              </div>
+              <div class="field-group">
+                <label class="field-label-sm" for="cups-queue">CUPS Queue</label>
+                <input type="text" id="cups-queue" class="input mono" value="Honeywell_PD45" />
+              </div>
+            </div>
+
+            <div class="cli-list mt-sm">
+              <div class="cli-row">
+                <code class="mono" id="cli-nc">nc 192.168.1.50 9100 &lt; pd45-test.zpl</code>
+                <button type="button" class="btn-mini" data-copy-target="cli-nc">Copy</button>
+              </div>
+              <div class="cli-row">
+                <code class="mono" id="cli-cups">lp -d Honeywell_PD45 -o raw pd45-test.zpl</code>
+                <button type="button" class="btn-mini" data-copy-target="cli-cups">Copy</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="divider"></div>
+
+          <!-- Local HTTP Bridge / Endpoint Tester -->
+          <div class="field-group">
+            <span class="field-label">Local HTTP Bridge / Endpoint Test</span>
+            <p class="hint-text">Tests browser <code>fetch()</code> POST to a local print bridge or IP with HTTPS Mixed-Content, CORS &amp; PNA diagnostics.</p>
+            <div class="bridge-row mt-xs">
+              <input type="url" id="bridge-url" class="input mono" value="http://127.0.0.1:8080/print" placeholder="http://127.0.0.1:8080/print" />
+              <select id="bridge-content-type" class="input mono bridge-ct">
+                <option value="text/plain">text/plain</option>
+                <option value="application/octet-stream">octet-stream</option>
+              </select>
+              <button type="button" class="btn btn-primary" id="btn-bridge-post">POST Raw</button>
+            </div>
+            <div class="callout hidden mt-sm" id="bridge-result-callout"></div>
+          </div>
+        </section>
+
+        <!-- Test Scorecard & Diagnostic Log -->
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2>Test Scorecard &amp; Diagnostic Log</h2>
+              <p class="card-desc">Record field-test outcomes on your PD45 and export Markdown documentation</p>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-export-report">
+              Export Test Report (.md)
+            </button>
+          </div>
+
+          <div class="scorecard-list" id="scorecard-list">
+            <!-- Rendered by app.js -->
+          </div>
+
+          <div class="field-group mt-md">
+            <label class="field-label-sm" for="hardware-notes">Hardware &amp; Environment Notes</label>
+            <textarea id="hardware-notes" class="input notes-area" rows="2" placeholder="e.g. Honeywell PD45S 203 dpi, firmware P10.19, ZSim2 mode, tested via USB-B on MacBook Chrome 131..."></textarea>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="label-row-between">
+            <span class="field-label">Timestamped Console Log</span>
+            <div class="btn-group-inline">
+              <button type="button" class="btn-link" id="btn-reset-scorecard">Reset Scorecard</button>
+              <button type="button" class="btn-link" id="btn-clear-log">Clear Log</button>
+            </div>
+          </div>
+          <div class="console-log mono" id="console-log" role="log" aria-live="polite"></div>
+        </section>
+      </div>
+    </main>
+
+    <footer class="app-footer">
+      <span>Honeywell PD45 Web Printing Test Suite · Zero external dependencies · Pure HTML/CSS/JS</span>
+      <span class="mono" id="footer-ua"></span>
+    </footer>
+  </div>
+
+  <!-- Print-Only Container (Hidden on screen, exact label geometry in @media print) -->
+  <div id="print-sheet" class="print-sheet" aria-hidden="true"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
