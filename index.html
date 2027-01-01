@@ -352,17 +352,17 @@
 
           <div class="divider"></div>
 
-          <!-- LAN 9100 / CUPS Terminal Helpers -->
+          <!-- LAN / Raw TCP & CUPS Terminal Helpers -->
           <div class="field-group">
-            <span class="field-label">LAN Port 9100 &amp; CUPS Raw Terminal Helpers</span>
+            <span class="field-label">LAN / RS-232-over-TCP &amp; CUPS Raw Terminal Helpers</span>
             <div class="inputs-row-3 mt-xs">
               <div class="field-group">
-                <label class="field-label-sm" for="lan-ip">Printer IP</label>
-                <input type="text" id="lan-ip" class="input mono" value="192.168.1.50" />
+                <label class="field-label-sm" for="lan-ip">Printer / Gateway IP</label>
+                <input type="text" id="lan-ip" class="input mono" value="172.20.5.74" />
               </div>
               <div class="field-group">
                 <label class="field-label-sm" for="lan-port">TCP Port</label>
-                <input type="number" id="lan-port" class="input mono" value="9100" min="1" max="65535" />
+                <input type="number" id="lan-port" class="input mono" value="5130" min="1" max="65535" />
               </div>
               <div class="field-group">
                 <label class="field-label-sm" for="cups-queue">CUPS Queue</label>
@@ -372,8 +372,12 @@
 
             <div class="cli-list mt-sm">
               <div class="cli-row">
-                <code class="mono" id="cli-nc">nc 192.168.1.50 9100 &lt; pd45-test.zpl</code>
+                <code class="mono" id="cli-nc">nc -w 3 172.20.5.74 5130 &lt; pd45-test.zpl</code>
                 <button type="button" class="btn-mini" data-copy-target="cli-nc">Copy</button>
+              </div>
+              <div class="cli-row">
+                <code class="mono" id="cli-ps">powershell -c "$c=[Net.Sockets.TcpClient]::new('172.20.5.74',5130);$s=$c.GetStream();$b=[IO.File]::ReadAllBytes('pd45-test.zpl');$s.Write($b,0,$b.Length);$s.Close();$c.Close()"</code>
+                <button type="button" class="btn-mini" data-copy-target="cli-ps">Copy</button>
               </div>
               <div class="cli-row">
                 <code class="mono" id="cli-cups">lp -d Honeywell_PD45 -o raw pd45-test.zpl</code>
@@ -386,15 +390,19 @@
 
           <!-- Local HTTP Bridge / Endpoint Tester -->
           <div class="field-group">
-            <span class="field-label">Local HTTP Bridge / Endpoint Test</span>
-            <p class="hint-text">Tests browser <code>fetch()</code> POST to a local print bridge or IP with HTTPS Mixed-Content, CORS &amp; PNA diagnostics.</p>
+            <span class="field-label">Local HTTP → Raw TCP Print Bridge</span>
+            <p class="hint-text">Sends raw bytes + <code>X-Printer-Host</code>/<code>X-Printer-Port</code> from this HTTPS page to a local bridge (run <code>node pd45-bridge.js</code>), which forwards over raw TCP to your RS-232 gateway.</p>
             <div class="bridge-row mt-xs">
-              <input type="url" id="bridge-url" class="input mono" value="http://127.0.0.1:8080/print" placeholder="http://127.0.0.1:8080/print" />
+              <input type="url" id="bridge-url" class="input mono" value="http://127.0.0.1:8787/print" placeholder="http://127.0.0.1:8787/print" />
               <select id="bridge-content-type" class="input mono bridge-ct">
                 <option value="text/plain">text/plain</option>
                 <option value="application/octet-stream">octet-stream</option>
               </select>
-              <button type="button" class="btn btn-primary" id="btn-bridge-post">POST Raw</button>
+              <button type="button" class="btn btn-primary" id="btn-bridge-post">Send via Bridge</button>
+            </div>
+            <div class="btn-group mt-sm">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-bridge-query">Query Status via Bridge</button>
+              <a href="pd45-bridge.js" download="pd45-bridge.js" class="btn btn-secondary btn-sm" style="text-decoration:none;">Download pd45-bridge.js</a>
             </div>
             <div class="callout hidden mt-sm" id="bridge-result-callout"></div>
           </div>
